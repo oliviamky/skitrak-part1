@@ -1,0 +1,11 @@
+.DS_Store
+.idea/
+*.iml
+**/target/
+**/main_metrics.csv
+**/warmup_metric.csv
+*.pem
+
+**/async_main_metrics.csv
+**/async_warmup_metric.csv
+deployment/a1.local.env
