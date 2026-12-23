@@ -16,6 +16,9 @@ import java.util.*;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.*;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 public class IngestPath {
     private static final int seasonId = 2026;
@@ -139,7 +142,8 @@ public class IngestPath {
         CountDownLatch threadsDown = new CountDownLatch(numThreads);
         CountDownLatch ready = new CountDownLatch(numThreads);
         CountDownLatch startGate = new CountDownLatch(1);
-        ConcurrentLinkedQueue<SwipeGen> queue = new ConcurrentLinkedQueue<>();
+//        ConcurrentLinkedQueue<SwipeGen> queue = new ConcurrentLinkedQueue<>();
+        BlockingQueue<SwipeGen> queue = new LinkedBlockingQueue<>();
 
         Thread producer = new Thread(() -> {
             try {
@@ -171,9 +175,10 @@ public class IngestPath {
                     ready.countDown();
                     startGate.await();
                     for (int j = 0; j < numPosts;) {
-                        SwipeGen top = queue.poll();
+                        boolean done = producerDone.get();
+                        SwipeGen top = queue.poll(100, TimeUnit.MILLISECONDS);
                         if (top == null) {
-                            if(producerDone.get()){
+                            if(done){
                                 if(producerError.get() != null){
                                     System.err.println("Producer failed: " + producerError.get());
                                 } else{
@@ -182,7 +187,7 @@ public class IngestPath {
                                 break;
                             }
                             waited.incrementAndGet();
-                            Thread.yield();
+//                            Thread.yield();
                             continue;
                         }
                         firstConsumedTime.compareAndSet(0, System.nanoTime());
@@ -226,19 +231,16 @@ public class IngestPath {
                 throw new IllegalStateException("Producer failed to generate all swipe events", producerError.get());
             }
             if(generatedCount.get() != totalPosts){
-                throw new IllegalStateException("Expected " + totalPosts +
-                        " posts, but generated " + generatedCount.get());
+                throw new IllegalStateException("Expected " + totalPosts + " posts, but generated " + generatedCount.get());
             }
 
             int accounted = success.get() + failed.get();
             if(accounted != totalPosts){
-                throw new IllegalStateException("Incomplete benchmark: expected " + totalPosts
-                        + " requests, but processed " + accounted);
+                throw new IllegalStateException("Incomplete benchmark: expected " + totalPosts + " requests, but processed " + accounted);
             }
 
             long elapsed = System.currentTimeMillis() - sendStart;
-            System.out.printf("Concurrent ingest phase throughput: %.2f req/s%n",
-                    (double) totalPosts * 1000 / elapsed);
+            System.out.printf("Concurrent ingest phase throughput: %.2f req/s%n", (double) totalPosts * 1000 / elapsed);
 
             List<RequestMetric> allMetrics = new ArrayList<>(totalPosts);
             for(List<RequestMetric> i:metrics){
@@ -271,8 +273,7 @@ public class IngestPath {
 
     private static String urlGen(SwipeGen swipeGen, String url){
         return url + "/skiers/" + swipeGen.getResortID() + "/seasons/" +
-                swipeGen.getSeasonID() + "/days/" + swipeGen.getDayID() + "/skiers/" +
-                swipeGen.getSkierID();
+                swipeGen.getSeasonID() + "/days/" + swipeGen.getDayID() + "/skiers/" + swipeGen.getSkierID();
     }
 
     private static SwipeGen randomGen(){

@@ -69,18 +69,12 @@ public class IngestPath2 {
         PoolingAsyncClientConnectionManager pool = PoolingAsyncClientConnectionManagerBuilder.create()
                 .setMaxConnTotal(maxConnections)
                 .setMaxConnPerRoute(maxConnections)
-                .setDefaultConnectionConfig(ConnectionConfig.custom()
-                        .setConnectTimeout(timeout)
-                        .setSocketTimeout(timeout)
-                        .build())
+                .setDefaultConnectionConfig(ConnectionConfig.custom().setConnectTimeout(timeout)
+                        .setSocketTimeout(timeout).build())
                 .setDefaultTlsConfig(TlsConfig.custom()
-                        .setVersionPolicy(HttpVersionPolicy.FORCE_HTTP_1)
-                        .build())
-                .build();
-        RequestConfig requestConfig = RequestConfig.custom()
-                .setResponseTimeout(timeout)
-                .setConnectionRequestTimeout(timeout)
-                .build();
+                        .setVersionPolicy(HttpVersionPolicy.FORCE_HTTP_1).build()).build();
+        RequestConfig requestConfig = RequestConfig.custom().setResponseTimeout(timeout)
+                .setConnectionRequestTimeout(timeout).build();
         try (CloseableHttpAsyncClient client = HttpAsyncClients.custom()
                 .setConnectionManager(pool)
                 .setDefaultRequestConfig(requestConfig)
@@ -236,8 +230,7 @@ public class IngestPath2 {
             }
 
             long elapsed = System.currentTimeMillis() - sendStart;
-            System.out.printf("Concurrent ingest phase throughput: %.2f req/s%n",
-                    (double) totalPosts * 1000 / elapsed);
+            System.out.printf("Concurrent ingest phase throughput: %.2f req/s%n", (double) totalPosts * 1000 / elapsed);
 
             List<RequestMetric> allMetrics = new ArrayList<>(totalPosts);
             for(List<RequestMetric> i:metrics){
