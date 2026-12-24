@@ -51,6 +51,10 @@ The two us-east-2 rows are computed from the exported CSV files and were taken b
 |---|---|---|---|---|---|---|---|
 | after change | async | 500 | 6,046 | 20,365 | 24.2 | 46 | 97 |
 | after change | sync | 500 | 9,009 | 19,100 | 24.0 | 195 | 365 |
+| thread pool + CompletableFuture, run 1 | sync | 500 | 6,852 | 20,938 | 22.6 | 117 | 202 |
+| thread pool + CompletableFuture, run 2 | sync | 500 | 8,969 | 20,189 | 22.9 | 141 | 308 |
+
+In the last two rows, the sync senders changed from manually created threads (`new Thread` + `CountDownLatch`) to `Executors.newFixedThreadPool(N)` + `CompletableFuture.runAsync`, and the queue changed from `ConcurrentLinkedQueue` to `LinkedBlockingQueue`. Each sender still sends blocking requests, one at a time.
 
 - One request takes about 1 ms on a reused connection (measured with `curl`).
 - Throughput levels off near 20,000 req/s. `vmstat` (before the change) showed the client CPU 85-99% busy and the server 10-35% idle, so the client is the bottleneck.

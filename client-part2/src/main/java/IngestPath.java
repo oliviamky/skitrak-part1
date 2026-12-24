@@ -13,7 +13,10 @@ import util.Stats;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.*;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -149,7 +152,6 @@ public class IngestPath {
         }
 
         int totalPosts = numThreads * numPosts;
-        CountDownLatch threadsDown = new CountDownLatch(numThreads);
         CountDownLatch ready = new CountDownLatch(numThreads);
         CountDownLatch startGate = new CountDownLatch(1);
 //        ConcurrentLinkedQueue<SwipeGen> queue = new ConcurrentLinkedQueue<>();
@@ -178,9 +180,13 @@ public class IngestPath {
         });
         producer.start();
 
+        // One long-running task per sender. The pool size must equal numThreads:
+        // every task waits on startGate, so a smaller pool would never release ready.
+        ExecutorService senders = Executors.newFixedThreadPool(numThreads);
+        List<CompletableFuture<Void>> futures = new ArrayList<>(numThreads);
         for (int i = 0; i < numThreads; i++) {
             List<RequestMetric> localMetrics = metrics.get(i);
-            new Thread(() -> {
+            futures.add(CompletableFuture.runAsync(() -> {
                 try {
                     ready.countDown();
                     startGate.await();
@@ -221,10 +227,8 @@ public class IngestPath {
                     }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                } finally {
-                    threadsDown.countDown();
                 }
-            }).start();
+            }, senders));
         }
         try {
             ready.await();
@@ -232,7 +236,7 @@ public class IngestPath {
             startGate.countDown();
             producer.join();
             System.out.println("Generated events count is " + generatedCount.get());
-            threadsDown.await();
+            CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
             boolean overlapped = firstConsumedTime.get() > 0 && firstConsumedTime.get() < producerFinishedTime.get();
             System.out.println("Producer-Consumer overlap observed: " + overlapped);
 
@@ -271,6 +275,8 @@ public class IngestPath {
 
         } catch (IOException e) {
             throw new RuntimeException(e);
+        } finally {
+            senders.shutdown();
         }
         System.out.println("For " + numThreads + " threads, successfully sent out " + success.get() +
                 " SWIPE posts, number of failed SWIPE posts is " + failed.get() + ". Waited for " + waited.get());
